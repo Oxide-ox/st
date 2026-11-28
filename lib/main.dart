@@ -27,7 +27,7 @@ Future<void> main() async {
   final handler = await AudioService.init(
     builder: () => MusicHandler(api),
     config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.singo.tune.playback',
+      androidNotificationChannelId: 'com.mokalanc.app.playback',
       androidNotificationChannelName: 'Pemutar musik',
       androidNotificationIcon: 'drawable/ic_stat_music',
       androidNotificationOngoing: true,

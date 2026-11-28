@@ -22,7 +22,7 @@ class DynamicIslandOverlayApp extends StatefulWidget {
 }
 
 class _DynamicIslandOverlayAppState extends State<DynamicIslandOverlayApp> {
-  String _title = 'Singo Tune';
+  String _title = 'Mokalanc';
   String _artist = 'Siap memutar';
   String? _art;
   bool _playing = false;
@@ -237,7 +237,7 @@ class _DynamicIslandOverlayAppState extends State<DynamicIslandOverlayApp> {
               const SizedBox(width: 6),
               const Expanded(
                 child: Text(
-                  'Singo Tune • Ponsel ini',
+                  'Mokalanc ',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -284,7 +284,7 @@ class _DynamicIslandOverlayAppState extends State<DynamicIslandOverlayApp> {
             ),
           ),
           Text(
-            _artist.isEmpty ? 'Singo Tune' : _artist,
+            _artist.isEmpty ? 'Mokalanc' : _artist,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: Colors.white70, fontSize: 12),

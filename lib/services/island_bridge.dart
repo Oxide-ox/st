@@ -12,7 +12,7 @@ class IslandBridge {
   }
 
   static const _prefKey = 'dynamic_island_enabled';
-  static const _notifChannel = MethodChannel('com.singo.tune/custom_notif');
+  static const _notifChannel = MethodChannel('com.mokalanc.app/custom_notif');
 
   static IslandBridge? _instance;
   static final ValueNotifier<bool> enabledNotifier = ValueNotifier<bool>(false);
