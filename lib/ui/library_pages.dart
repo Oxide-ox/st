@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../models/playlist.dart';
 import '../state/app_state.dart';
+import 'dynamic_island_page.dart';
 import 'glass.dart';
-import 'now_playing.dart';
 
 class LibraryTab extends StatelessWidget {
   const LibraryTab({super.key});
@@ -12,44 +13,95 @@ class LibraryTab extends StatelessWidget {
     final s = context.watch<AppState>();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: FloatingActionButton(
-        onPressed: () => _createDialog(context),
-        child: const Icon(Icons.add),
+      floatingActionButton: GestureDetector(
+        onTap: () => _createDialog(context),
+        child: const GlassBox(
+          radius: 18,
+          padding: EdgeInsets.all(16),
+          child: Icon(Icons.add_rounded, color: Colors.white, size: 28),
+        ),
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
           children: [
             const Text('Playlist Kamu',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             for (final p in s.playlists)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
                 child: GestureDetector(
                   onTap: () => Navigator.push(
                     context,
-                    MaterialPageRoute(builder: (_) => PlaylistPage(playlistId: p.id)),
+                    MaterialPageRoute(
+                        builder: (_) => PlaylistPage(playlistId: p.id)),
                   ),
                   child: GlassBox(
-                    padding: const EdgeInsets.all(16),
+                    radius: 20,
+                    padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
                     child: Row(
                       children: [
-                        const Icon(Icons.queue_music, size: 40),
+                        const GlassBox(
+                          radius: 14,
+                          padding: EdgeInsets.all(10),
+                          child: Icon(Icons.queue_music_rounded, size: 28),
+                        ),
                         const SizedBox(width: 14),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(p.name,
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                  style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.bold)),
+                              const SizedBox(height: 2),
                               Text(
                                 '${p.songs.length} lagu • '
                                 '${p.songs.where((x) => x.isDownloaded).length} offline',
-                                style: const TextStyle(color: Colors.white70),
+                                style: const TextStyle(
+                                    color: Colors.white70, fontSize: 12.5),
                               ),
                             ],
                           ),
+                        ),
+                        PopupMenuButton<String>(
+                          icon: const Icon(Icons.more_vert_rounded,
+                              color: Colors.white70),
+                          color: const Color(0xFF12152B),
+                          onSelected: (val) {
+                            if (val == 'rename') {
+                              showRenamePlaylistDialog(context, p);
+                            } else if (val == 'delete') {
+                              showDeletePlaylistDialog(context, p);
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem(
+                              value: 'rename',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.edit_rounded, size: 18),
+                                  SizedBox(width: 10),
+                                  Text('Ganti nama'),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem(
+                              value: 'delete',
+                              child: Row(
+                                children: [
+                                  Icon(Icons.delete_outline_rounded,
+                                      size: 18, color: Color(0xFFFB7185)),
+                                  SizedBox(width: 10),
+                                  Text('Hapus playlist',
+                                      style:
+                                          TextStyle(color: Color(0xFFFB7185))),
+                                ],
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -67,10 +119,16 @@ class LibraryTab extends StatelessWidget {
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF12152B),
         title: const Text('Playlist baru'),
-        content: TextField(controller: ctrl, autofocus: true),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: 'Nama playlist...'),
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
             child: const Text('Buat'),
@@ -85,6 +143,61 @@ class LibraryTab extends StatelessWidget {
   }
 }
 
+Future<void> showRenamePlaylistDialog(BuildContext context, Playlist p) async {
+  final ctrl = TextEditingController(text: p.name);
+  final newName = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF12152B),
+      title: const Text('Ganti nama playlist'),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        decoration: const InputDecoration(hintText: 'Nama baru...'),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+        FilledButton(
+          onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+          child: const Text('Simpan'),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  if (newName != null && newName.isNotEmpty && context.mounted) {
+    await context.read<AppState>().renamePlaylist(p, newName);
+  }
+}
+
+Future<bool> showDeletePlaylistDialog(BuildContext context, Playlist p) async {
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: const Color(0xFF12152B),
+      title: const Text('Hapus playlist?'),
+      content: Text('Playlist "${p.name}" akan dihapus permanen.'),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal')),
+        FilledButton(
+          style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFE11D48)),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: const Text('Hapus'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed == true && context.mounted) {
+    await context.read<AppState>().deletePlaylist(p);
+    return true;
+  }
+  return false;
+}
+
 class PlaylistPage extends StatelessWidget {
   const PlaylistPage({super.key, required this.playlistId});
 
@@ -93,38 +206,198 @@ class PlaylistPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final p = s.playlists.firstWhere((x) => x.id == playlistId);
+    final idx = s.playlists.indexWhere((x) => x.id == playlistId);
+    if (idx == -1) {
+      return const Scaffold(backgroundColor: Color(0xFF04060E));
+    }
+    final p = s.playlists[idx];
+
     return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(p.name),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
-      body: ListView.builder(
-        itemCount: p.songs.length,
-        itemBuilder: (_, i) {
-          final song = p.songs[i];
-          return ListTile(
-            leading: ArtThumb(uri: song.artUri),
-            title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Row(
+      backgroundColor: const Color(0xFF04060E),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: AlbumBackdrop()),
+          SafeArea(
+            child: Column(
               children: [
-                if (song.isDownloaded)
-                  const Padding(
-                    padding: EdgeInsets.only(right: 6),
-                    child: Icon(Icons.download_done, size: 14),
+                // Header dengan tombol kembali, judul, rename & hapus
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: Row(
+                    children: [
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: const GlassBox(
+                          radius: 14,
+                          padding: EdgeInsets.all(9),
+                          child: Icon(Icons.arrow_back_ios_new_rounded,
+                              size: 18, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              p.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              '${p.songs.length} lagu',
+                              style: const TextStyle(
+                                  color: Colors.white60, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                      ),
+                      GestureDetector(
+                        onTap: () => showRenamePlaylistDialog(context, p),
+                        child: const GlassBox(
+                          radius: 14,
+                          padding: EdgeInsets.all(9),
+                          child: Icon(Icons.edit_rounded,
+                              size: 19, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GestureDetector(
+                        onTap: () async {
+                          final deleted =
+                              await showDeletePlaylistDialog(context, p);
+                          if (deleted && context.mounted) {
+                            Navigator.pop(context);
+                          }
+                        },
+                        child: const GlassBox(
+                          radius: 14,
+                          padding: EdgeInsets.all(9),
+                          child: Icon(Icons.delete_outline_rounded,
+                              size: 19, color: Color(0xFFFB7185)),
+                        ),
+                      ),
+                    ],
                   ),
-                Expanded(child: Text(song.artist, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ),
+
+                // Tombol Putar Semua (mengirim seluruh p.songs ke antrean)
+                if (p.songs.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: GestureDetector(
+                      onTap: () => s.play(p.songs.first, queue: p.songs),
+                      child: const GlassBox(
+                        radius: 16,
+                        padding:
+                            EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.play_arrow_rounded,
+                                color: Colors.white, size: 24),
+                            SizedBox(width: 6),
+                            Text(
+                              'Putar Semua',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 14.5),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Daftar lagu dalam GlassBox + queue: p.songs agar auto-next jalan ke semua lagu
+                Expanded(
+                  child: p.songs.isEmpty
+                      ? const Center(
+                          child: Text(
+                            'Playlist masih kosong',
+                            style: TextStyle(color: Colors.white60),
+                          ),
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 110),
+                          itemCount: p.songs.length,
+                          itemBuilder: (_, i) {
+                            final song = p.songs[i];
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: GestureDetector(
+                                onTap: () => s.play(song, queue: p.songs),
+                                child: GlassBox(
+                                  radius: 16,
+                                  padding:
+                                      const EdgeInsets.fromLTRB(10, 8, 4, 8),
+                                  child: Row(
+                                    children: [
+                                      ArtThumb(uri: song.artUri, size: 48),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              song.title,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.w600,
+                                                  fontSize: 14.5),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Row(
+                                              children: [
+                                                if (song.isDownloaded)
+                                                  const Padding(
+                                                    padding: EdgeInsets.only(
+                                                        right: 5),
+                                                    child: Icon(
+                                                        Icons.download_done,
+                                                        size: 14,
+                                                        color:
+                                                            Color(0xFF4ADE80)),
+                                                  ),
+                                                Expanded(
+                                                  child: Text(
+                                                    song.artist,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                        color: Colors.white70,
+                                                        fontSize: 12.5),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                            color: Colors.white70),
+                                        onPressed: () =>
+                                            s.removeSong(p, song),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
               ],
             ),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline),
-              onPressed: () => s.removeSong(p, song),
-            ),
-            onTap: () => s.play(song),
-          );
-        },
+          ),
+          const InAppDynamicIslandOverlay(),
+        ],
       ),
     );
   }

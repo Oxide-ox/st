@@ -1,8 +1,10 @@
-import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
+import 'dynamic_island_page.dart';
 import 'glass.dart';
+import 'login_page.dart';
+import 'recap_page.dart';
 
 class SettingsTab extends StatelessWidget {
   const SettingsTab({super.key});
@@ -10,52 +12,106 @@ class SettingsTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
-    final h = s.handler;
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: StreamBuilder<MediaItem?>(
-            stream: h.mediaItem,
-            builder: (_, snap) => AlbumBackdrop(art: snap.data?.artUri),
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+        children: [
+          const Padding(
+            padding: EdgeInsets.only(bottom: 14),
+            child: Text(
+              'Pengaturan',
+              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            ),
           ),
-        ),
-        SafeArea(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              const Text('Pengaturan',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 16),
-              GlassBox(
-                child: SwitchListTile(
-                  title: const Text('Liquid Glass'),
-                  subtitle: const Text('Matikan untuk tampilan solid'),
+          GlassBox(
+            radius: 18,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.history_rounded),
+                  title: const Text('Riwayat',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const HistoryPage()),
+                  ),
+                ),
+                const Divider(height: 1, color: Colors.white12),
+                ListTile(
+                  leading: const Icon(Icons.bar_chart_rounded),
+                  title: const Text('Statistik dan recap',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const RecapPage()),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          GlassBox(
+            radius: 18,
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.layers_rounded,
+                      color: Color(0xFFA78BFA)),
+                  title: const Text('Dynamic Island',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text('Preset aktif: ${s.islandPreset}',
+                      style:
+                          const TextStyle(fontSize: 12, color: Colors.white60)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => const DynamicIslandSettingsPage()),
+                  ),
+                ),
+                const Divider(height: 1, color: Colors.white12),
+                SwitchListTile(
+                  secondary: const Icon(Icons.blur_on_rounded),
+                  title: const Text('Efek Kaca (Liquid Glass)',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
                   value: s.liquidGlass,
                   onChanged: s.setLiquidGlass,
                 ),
-              ),
-              const SizedBox(height: 12),
-              GlassBox(
-                child: ListTile(
-                  leading: const Icon(Icons.account_circle),
-                  title: Text(s.userEmail ?? 'Belum login'),
-                  trailing: TextButton(onPressed: s.signOut, child: const Text('Keluar')),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const GlassBox(
-                child: ListTile(
-                  leading: Icon(Icons.notifications_active),
-                  title: Text('Background & notifikasi'),
-                  subtitle: Text(
-                    'Musik tetap jalan saat app ditutup atau dihapus dari recent',
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          GlassBox(
+            radius: 18,
+            child: ListTile(
+              leading: const Icon(Icons.person_outline_rounded),
+              title: Text(s.userEmail ?? 'Mode Tamu (Belum Login)',
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Akun Mokalanc',
+                  style: TextStyle(fontSize: 12, color: Colors.white60)),
+              trailing: GlassBox(
+                radius: 12,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                child: GestureDetector(
+                  onTap: () async {
+                    await s.signOut();
+                    if (!context.mounted) return;
+                    Navigator.of(context).pushReplacement(
+                      MaterialPageRoute(builder: (_) => const LoginPage()),
+                    );
+                  },
+                  child: Text(
+                    s.loggedIn ? 'Keluar' : 'Masuk',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
-            ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

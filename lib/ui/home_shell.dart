@@ -5,6 +5,7 @@ import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/island_bridge.dart';
 import '../state/app_state.dart';
+import 'dynamic_island_page.dart';
 import 'glass.dart';
 import 'library_pages.dart';
 import 'now_playing.dart';
@@ -36,6 +37,7 @@ class _HomeShellState extends State<HomeShell> {
                 children: const [SearchTab(), LibraryTab(), SettingsTab()],
               ),
             ),
+            const InAppDynamicIslandOverlay(),
           ],
         ),
       ),
@@ -116,28 +118,19 @@ class _SearchTabState extends State<SearchTab> {
                   valueListenable: IslandBridge.enabledNotifier,
                   builder: (context, enabled, _) {
                     return IconButton(
-                      tooltip: enabled
-                          ? 'Matikan Dynamic Island'
-                          : 'Nyalakan Dynamic Island',
+                      tooltip: 'Pengaturan Dynamic Island',
                       icon: Icon(
                         enabled ? Icons.layers_rounded : Icons.layers_outlined,
                         color: enabled
                             ? Theme.of(context).colorScheme.primary
                             : Colors.white70,
                       ),
-                      onPressed: () async {
-                        final active = await IslandBridge.toggleFromUi();
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              active
-                                  ? 'Dynamic Island: ON'
-                                  : 'Dynamic Island: OFF',
-                            ),
-                          ),
-                        );
-                      },
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const DynamicIslandSettingsPage(),
+                        ),
+                      ),
                     );
                   },
                 ),

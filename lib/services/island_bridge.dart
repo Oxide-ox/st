@@ -1,205 +1,155 @@
 import 'dart:async';
-import 'dart:ui' as ui;
+import 'dart:ui';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'music_handler.dart';
 
 class IslandBridge {
-  IslandBridge(this.handler) {
-    _instance = this;
-  }
+  IslandBridge(this.handler);
 
-  static const _prefKey = 'dynamic_island_enabled';
-  static const _notifChannel = MethodChannel('com.mokalanc.app/custom_notif');
+  final MusicHandler handler;
 
-  static IslandBridge? _instance;
   static final ValueNotifier<bool> enabledNotifier = ValueNotifier<bool>(false);
+  static IslandBridge? _instance;
 
-  final AudioHandler handler;
-
+  static const double _topOffset = 38.0; // Pas di bawah poni kamera Samsung A02s
+  String _preset = 'Berwarna';
   MediaItem? _lastItem;
-  bool _lastPlaying = false;
-  int _lastPosMs = 0;
-  int _lastSentPosMs = -2000;
-  bool _enabled = false;
+  bool _isPlaying = false;
+  Duration _position = Duration.zero;
+  StreamSubscription? _overlaySub;
 
-  static double get _dpr {
-    final views = ui.PlatformDispatcher.instance.views;
-    if (views.isEmpty) return 2.0;
-    return views.first.devicePixelRatio.clamp(1.5, 4.0);
+  double get _dpr {
+    final views = PlatformDispatcher.instance.views;
+    return views.isNotEmpty ? views.first.devicePixelRatio : 2.0;
   }
 
   Future<void> init() async {
+    _instance = this;
     final prefs = await SharedPreferences.getInstance();
-    _enabled = prefs.getBool(_prefKey) ?? false;
-    enabledNotifier.value = _enabled;
+    _preset = prefs.getString('island_preset') ?? 'Berwarna';
+    final savedEnabled = prefs.getBool('island_overlay_enabled') ?? false;
 
-    handler.mediaItem.listen((item) {
-      _lastItem = item;
-      _pushState();
-    });
+    final granted = await FlutterOverlayWindow.isPermissionGranted();
+    final active = await FlutterOverlayWindow.isActive();
+    enabledNotifier.value = granted && (active || savedEnabled);
 
-    handler.playbackState.listen((state) {
-      _lastPlaying = state.playing;
-      _lastPosMs = state.position.inMilliseconds;
-      _pushState();
-      if (_enabled && state.playing) {
-        ensureOverlayVisible();
-      }
-    });
-
-    AudioService.position.listen((pos) {
-      final ms = pos.inMilliseconds;
-      _lastPosMs = ms;
-      if ((ms - _lastSentPosMs).abs() >= 900) {
-        _lastSentPosMs = ms;
-        _pushState(updateCustomNotif: false);
-      }
-    });
-
-    FlutterOverlayWindow.overlayListener.listen((event) async {
-      if (event is! Map) return;
-      switch (event['cmd']) {
-        case 'sync':
-          await _pushState(updateCustomNotif: false);
-          break;
-        case 'toggle':
-          if (_lastPlaying) {
-            await handler.pause();
-          } else {
-            await handler.play();
-          }
-          break;
-        case 'next':
-          await handler.skipToNext();
-          break;
-        case 'prev':
-          await handler.skipToPrevious();
-          break;
-        case 'shuffle':
-          await handler.customAction('shuffle');
-          break;
-        case 'seek':
-          final ms = event['ms'];
-          if (ms is int) {
-            await handler.seek(Duration(milliseconds: ms));
-          }
-          break;
-        case 'off':
-          await setEnabled(false);
-          break;
-      }
-    });
-
-    _notifChannel.setMethodCallHandler((call) async {
-      if (call.method == 'onCommand') {
-        switch (call.arguments) {
-          case 'toggle':
-            if (_lastPlaying) {
-              await handler.pause();
-            } else {
-              await handler.play();
-            }
-            break;
-          case 'next':
-            await handler.skipToNext();
-            break;
-          case 'prev':
-            await handler.skipToPrevious();
-            break;
+    // Terima perintah tombol dari Dynamic Island di luar app
+    _overlaySub?.cancel();
+    _overlaySub = FlutterOverlayWindow.overlayListener.listen((event) {
+      if (event is Map) {
+        final cmd = event['cmd'];
+        if (cmd == 'toggle') {
+          _isPlaying ? handler.pause() : handler.play();
+        } else if (cmd == 'next') {
+          handler.skipToNext();
+        } else if (cmd == 'prev') {
+          handler.skipToPrevious();
+        } else if (cmd == 'expand') {
+          _resizeOverlay(expanded: true);
+        } else if (cmd == 'compact') {
+          _resizeOverlay(expanded: false);
         }
       }
     });
 
-    if (_enabled) {
-      await ensureOverlayVisible();
-    }
-  }
+    handler.mediaItem.listen((item) async {
+      _lastItem = item;
+      if (item != null && enabledNotifier.value) {
+        await _ensureShown();
+        await _pushState();
+      }
+    });
 
-  Future<void> _pushState({bool updateCustomNotif = true}) async {
-    if (updateCustomNotif && _lastItem != null) {
-      try {
-        await _notifChannel.invokeMethod('show', {
-          'title': _lastItem?.title ?? 'Singo Tune',
-          'artist': _lastItem?.artist ?? '',
-          'art': _lastItem?.artUri?.toString(),
-          'playing': _lastPlaying,
-        });
-      } catch (_) {}
-    }
+    handler.playbackState.listen((state) async {
+      _isPlaying = state.playing;
+      _position = state.updatePosition;
+      if (enabledNotifier.value && _lastItem != null) {
+        await _pushState();
+      }
+    });
 
-    if (!await FlutterOverlayWindow.isActive()) return;
-    await FlutterOverlayWindow.shareData({
-      'title': _lastItem?.title ?? 'Singo Tune',
-      'artist': _lastItem?.artist ?? '',
-      'art': _lastItem?.artUri?.toString(),
-      'playing': _lastPlaying,
-      'posMs': _lastPosMs,
-      'durMs': _lastItem?.duration?.inMilliseconds ?? 0,
+    AudioService.position.listen((pos) {
+      _position = pos;
+      if (enabledNotifier.value && _isPlaying && _lastItem != null) {
+        _pushState();
+      }
     });
   }
 
-  Future<void> ensureOverlayVisible() async {
-    if (!_enabled) return;
-    if (!await FlutterOverlayWindow.isPermissionGranted()) return;
-    if (await FlutterOverlayWindow.isActive()) return;
-    await _show();
+  static Future<void> updatePreset(String preset) async {
+    final inst = _instance;
+    if (inst == null) return;
+    inst._preset = preset;
+    await inst._pushState();
   }
 
-  Future<void> _show() async {
-    try {
-      final dpr = _dpr;
-      await FlutterOverlayWindow.showOverlay(
-        enableDrag: true,
-        overlayTitle: 'Singo Tune',
-        overlayContent: _lastItem?.title ?? 'Dynamic Island aktif',
-        flag: OverlayFlag.defaultFlag,
-        alignment: OverlayAlignment.topCenter,
-        width: (245 * dpr).round(),
-        height: (68 * dpr).round(),
-      );
-      await Future<void>.delayed(const Duration(milliseconds: 300));
-      await _pushState(updateCustomNotif: false);
-    } catch (_) {}
-  }
-
-  static Future<bool> setEnabled(bool enabled) async {
-    final bridge = _instance;
-    if (bridge == null) return false;
-
+  static Future<bool> toggleFromUi() async {
+    final inst = _instance;
     final prefs = await SharedPreferences.getInstance();
 
-    if (!enabled) {
-      bridge._enabled = false;
-      enabledNotifier.value = false;
-      await prefs.setBool(_prefKey, false);
+    if (enabledNotifier.value) {
       if (await FlutterOverlayWindow.isActive()) {
         await FlutterOverlayWindow.closeOverlay();
       }
+      enabledNotifier.value = false;
+      await prefs.setBool('island_overlay_enabled', false);
       return false;
     }
 
     var granted = await FlutterOverlayWindow.isPermissionGranted();
     if (!granted) {
       granted = (await FlutterOverlayWindow.requestPermission()) ?? false;
-      if (!granted) {
-        bridge._enabled = false;
-        enabledNotifier.value = false;
-        await prefs.setBool(_prefKey, false);
-        return false;
-      }
+    }
+    if (!granted) {
+      enabledNotifier.value = false;
+      return false;
     }
 
-    bridge._enabled = true;
     enabledNotifier.value = true;
-    await prefs.setBool(_prefKey, true);
-    if (!await FlutterOverlayWindow.isActive()) {
-      await bridge._show();
+    await prefs.setBool('island_overlay_enabled', true);
+
+    if (inst != null) {
+      await inst._ensureShown();
+      await inst._pushState();
     }
     return true;
   }
 
-  static Future<bool> toggleFromUi() => setEnabled(!enabledNotifier.value);
+  Future<void> _ensureShown() async {
+    if (await FlutterOverlayWindow.isActive()) return;
+    final dpr = _dpr;
+    await FlutterOverlayWindow.showOverlay(
+      height: (42 * dpr).round(),
+      width: (220 * dpr).round(),
+      alignment: OverlayAlignment.topCenter,
+      flag: OverlayFlag.defaultFlag,
+      enableDrag: false,
+      startPosition: OverlayPosition(0, _topOffset * dpr),
+    );
+  }
+
+  Future<void> _resizeOverlay({required bool expanded}) async {
+    if (!await FlutterOverlayWindow.isActive()) return;
+    final dpr = _dpr;
+    final width = expanded ? WindowSize.matchParent : (220 * dpr).round();
+    final height = expanded ? (168 * dpr).round() : (42 * dpr).round();
+    await FlutterOverlayWindow.resizeOverlay(width, height, false);
+  }
+
+  Future<void> _pushState() async {
+    if (!await FlutterOverlayWindow.isActive()) return;
+    final item = _lastItem;
+    await FlutterOverlayWindow.shareData({
+      'title': item?.title ?? 'Mokalanc',
+      'artist': item?.artist ?? 'Siap memutar musik',
+      'artUri': item?.artUri?.toString() ?? '',
+      'playing': _isPlaying,
+      'posMs': _position.inMilliseconds,
+      'durMs': (item?.duration ?? const Duration(minutes: 3)).inMilliseconds,
+      'preset': _preset,
+    });
+  }
 }

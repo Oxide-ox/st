@@ -27,24 +27,24 @@ class GlassBox extends StatelessWidget {
       padding: padding,
       decoration: BoxDecoration(
         borderRadius: r,
-        color: glass ? null : const Color(0xFF1C1C1E),
+        color: glass ? null : const Color(0xFF12152B),
         gradient: glass
             ? LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Colors.white.withOpacity(0.24),
-                  Colors.white.withOpacity(0.05),
+                  Colors.white.withValues(alpha: 0.22),
+                  Colors.white.withValues(alpha: 0.05),
                 ],
               )
             : null,
         border: Border.all(
-          color: Colors.white.withOpacity(glass ? 0.28 : 0.06),
+          color: Colors.white.withValues(alpha: glass ? 0.25 : 0.08),
         ),
         boxShadow: glass
             ? [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.25),
+                  color: Colors.black.withValues(alpha: 0.28),
                   blurRadius: 24,
                   offset: const Offset(0, 10),
                 ),
@@ -75,34 +75,19 @@ class AlbumBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ImageProvider? img;
-    if (art != null) {
-      if (art!.scheme == 'file') {
-        img = FileImage(File(art!.toFilePath()));
-      } else {
-        img = NetworkImage(art!.toString());
-      }
-    }
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [Color(0xFF2E1065), Color(0xFF0B1F4A), Colors.black],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
+    return const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [
+            Color(0xFF161333),
+            Color(0xFF090D21),
+            Color(0xFF04060E),
+          ],
+          stops: [0.0, 0.48, 1.0],
         ),
-        if (img != null)
-          ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-            child: Image(image: img, fit: BoxFit.cover),
-          ),
-        Container(color: Colors.black.withOpacity(0.45)),
-      ],
+      ),
     );
   }
 }
@@ -119,9 +104,17 @@ class ArtThumb extends StatelessWidget {
     if (uri == null) {
       child = const Icon(Icons.music_note);
     } else if (uri!.scheme == 'file') {
-      child = Image.file(File(uri!.toFilePath()), fit: BoxFit.cover, errorBuilder: _err);
+      child = Image.file(
+        File(uri!.toFilePath()),
+        fit: BoxFit.cover,
+        errorBuilder: _err,
+      );
     } else {
-      child = Image.network(uri.toString(), fit: BoxFit.cover, errorBuilder: _err);
+      child = Image.network(
+        uri.toString(),
+        fit: BoxFit.cover,
+        errorBuilder: _err,
+      );
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(size * 0.18),

@@ -1,6 +1,4 @@
-import 'dart:async';
 import 'dart:io';
-import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
@@ -9,380 +7,275 @@ void runDynamicIslandOverlay() {
   runApp(
     const MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: DynamicIslandOverlayApp(),
+      home: _ExternalDynamicIslandView(),
     ),
   );
 }
 
-class DynamicIslandOverlayApp extends StatefulWidget {
-  const DynamicIslandOverlayApp({super.key});
+class _ExternalDynamicIslandView extends StatefulWidget {
+  const _ExternalDynamicIslandView();
 
   @override
-  State<DynamicIslandOverlayApp> createState() => _DynamicIslandOverlayAppState();
+  State<_ExternalDynamicIslandView> createState() =>
+      _ExternalDynamicIslandViewState();
 }
 
-class _DynamicIslandOverlayAppState extends State<DynamicIslandOverlayApp> {
-  String _title = 'Mokalanc';
-  String _artist = 'Siap memutar';
-  String? _art;
-  bool _playing = false;
+class _ExternalDynamicIslandViewState
+    extends State<_ExternalDynamicIslandView> {
   bool _expanded = false;
+  String _title = 'Mokalanc';
+  String _artist = 'Siap memutar musik';
+  String _artUri = '';
+  bool _playing = false;
   int _posMs = 0;
-  int _durMs = 0;
-  int? _draggingMs;
-
-  StreamSubscription<dynamic>? _sub;
-  Timer? _ticker;
-
-  double get _dpr {
-    final views = ui.PlatformDispatcher.instance.views;
-    if (views.isEmpty) return 2.0;
-    return views.first.devicePixelRatio.clamp(1.5, 4.0);
-  }
+  int _durMs = 180000;
+  String _preset = 'Berwarna';
 
   @override
   void initState() {
     super.initState();
-    _sub = FlutterOverlayWindow.overlayListener.listen((event) {
-      if (event is Map && mounted) {
+    FlutterOverlayWindow.overlayListener.listen((data) {
+      if (data is Map && mounted) {
         setState(() {
-          _title = (event['title'] as String?) ?? _title;
-          _artist = (event['artist'] as String?) ?? _artist;
-          _art = event['art'] as String?;
-          _playing = (event['playing'] as bool?) ?? _playing;
-          if (event['posMs'] is int) _posMs = event['posMs'] as int;
-          if (event['durMs'] is int) _durMs = event['durMs'] as int;
+          _title = (data['title'] ?? _title).toString();
+          _artist = (data['artist'] ?? _artist).toString();
+          _artUri = (data['artUri'] ?? '').toString();
+          _playing = data['playing'] == true;
+          _posMs = (data['posMs'] as num?)?.toInt() ?? 0;
+          _durMs = (data['durMs'] as num?)?.toInt() ?? 180000;
+          _preset = (data['preset'] ?? 'Berwarna').toString();
         });
       }
     });
-
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted || !_playing || _draggingMs != null || _durMs <= 0) return;
-      setState(() {
-        _posMs = (_posMs + 1000).clamp(0, _durMs);
-      });
-    });
-
-    FlutterOverlayWindow.shareData({'cmd': 'sync'});
   }
 
-  @override
-  void dispose() {
-    _ticker?.cancel();
-    _sub?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _setExpanded(bool expand) async {
-    final dpr = _dpr;
-    if (expand) {
-      await FlutterOverlayWindow.resizeOverlay(
-        (332 * dpr).round(),
-        (194 * dpr).round(),
-        true,
-      );
-      if (mounted) setState(() => _expanded = true);
-    } else {
-      setState(() => _expanded = false);
-      await FlutterOverlayWindow.resizeOverlay(
-        (245 * dpr).round(),
-        (68 * dpr).round(),
-        true,
-      );
+  BoxDecoration _decoration() {
+    final radius = BorderRadius.circular(_expanded ? 28 : 24);
+    switch (_preset) {
+      case 'iPhone':
+        return BoxDecoration(
+          color: Colors.black,
+          borderRadius: radius,
+          border: Border.all(color: Colors.white12),
+        );
+      case 'Kaca':
+        return BoxDecoration(
+          color: const Color(0xFF1B1E38).withValues(alpha: 0.88),
+          borderRadius: radius,
+          border: Border.all(color: Colors.white24),
+        );
+      case 'Minimalis':
+        return BoxDecoration(
+          color: const Color(0xFF0D1024),
+          borderRadius: radius,
+          border: Border.all(color: Colors.white10),
+        );
+      case 'Cair':
+        return BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF312E81), Color(0xFF1E1B4B), Color(0xFF0F172A)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: radius,
+          border: Border.all(
+            color: const Color(0xFF818CF8).withValues(alpha: 0.5),
+          ),
+        );
+      case 'Berwarna':
+      default:
+        return BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF4F46E5), Color(0xFF7C3AED), Color(0xFF1E1B4B)],
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+          ),
+          borderRadius: radius,
+          border: Border.all(color: Colors.white24),
+        );
     }
   }
 
-  void _sendCmd(String cmd, [Map<String, dynamic>? extra]) {
-    FlutterOverlayWindow.shareData({'cmd': cmd, ...?extra});
+  Widget _cover(double size, double radius) {
+    Widget img;
+    if (_artUri.startsWith('file://')) {
+      img = Image.file(
+        File(Uri.parse(_artUri).toFilePath()),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _fallbackIcon(size),
+      );
+    } else if (_artUri.startsWith('http')) {
+      img = Image.network(
+        _artUri,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => _fallbackIcon(size),
+      );
+    } else {
+      img = _fallbackIcon(size);
+    }
+    return ClipRRect(borderRadius: BorderRadius.circular(radius), child: img);
   }
 
+  Widget _fallbackIcon(double size) => Container(
+        width: size,
+        height: size,
+        color: Colors.white12,
+        child: Icon(Icons.music_note_rounded,
+            color: Colors.white, size: size * 0.55),
+      );
+
   String _fmt(int ms) {
-    final totalSec = (ms ~/ 1000).clamp(0, 359999);
-    final m = (totalSec ~/ 60).toString().padLeft(2, '0');
+    final totalSec = (ms / 1000).floor().clamp(0, 35999);
+    final m = totalSec ~/ 60;
     final s = (totalSec % 60).toString().padLeft(2, '0');
     return '$m:$s';
   }
 
-  Widget _buildArtImage() {
-    final raw = _art;
-    if (raw == null || raw.isEmpty) {
-      return const ColoredBox(
-        color: Color(0xFF2E1065),
-        child: Icon(Icons.music_note_rounded, color: Colors.white70, size: 22),
-      );
-    }
-    final uri = Uri.tryParse(raw);
-    if (uri != null && uri.scheme == 'file') {
-      return Image.file(
-        File(uri.toFilePath()),
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => const ColoredBox(
-          color: Color(0xFF2E1065),
-          child: Icon(Icons.music_note_rounded, color: Colors.white70, size: 22),
-        ),
-      );
-    }
-    return Image.network(
-      raw,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => const ColoredBox(
-        color: Color(0xFF2E1065),
-        child: Icon(Icons.music_note_rounded, color: Colors.white70, size: 22),
-      ),
-    );
+  Future<void> _toggleSize() async {
+    final next = !_expanded;
+    setState(() => _expanded = next);
+    await FlutterOverlayWindow.shareData({'cmd': next ? 'expand' : 'compact'});
   }
 
   @override
   Widget build(BuildContext context) {
-    return MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.0)),
-      child: Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.25),
-                  width: 1,
-                ),
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF26124A), Color(0xFF0A0A0C)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (_art != null && _art!.isNotEmpty) _buildArtImage(),
-                  Container(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          Colors.black.withValues(alpha: 0.45),
-                          Colors.black.withValues(alpha: 0.72),
+    final ratio = _durMs <= 0 ? 0.0 : (_posMs / _durMs).clamp(0.0, 1.0);
+    final remMs = (_durMs - _posMs).clamp(0, _durMs);
+
+    return Material(
+      color: Colors.transparent,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: _expanded ? 14 : 0),
+        child: GestureDetector(
+          onTap: _toggleSize,
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: _expanded ? 16 : 12,
+              vertical: _expanded ? 12 : 7,
+            ),
+            decoration: _decoration(),
+            child: _expanded
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          _cover(46, 13),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                Text(
+                                  _artist,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.graphic_eq_rounded,
+                              color: Colors.white, size: 20),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Text(_fmt(_posMs),
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 10.5)),
+                          Expanded(
+                            child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: ratio,
+                                  minHeight: 4,
+                                  backgroundColor: Colors.white24,
+                                  valueColor: const AlwaysStoppedAnimation(
+                                      Colors.white),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Text('-${_fmt(remMs)}',
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 10.5)),
+                        ],
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.skip_previous_rounded,
+                                color: Colors.white, size: 26),
+                            onPressed: () => FlutterOverlayWindow.shareData(
+                                {'cmd': 'prev'}),
+                          ),
+                          IconButton(
+                            icon: Icon(
+                              _playing
+                                  ? Icons.pause_rounded
+                                  : Icons.play_arrow_rounded,
+                              color: Colors.white,
+                              size: 30,
+                            ),
+                            onPressed: () => FlutterOverlayWindow.shareData(
+                                {'cmd': 'toggle'}),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.skip_next_rounded,
+                                color: Colors.white, size: 26),
+                            onPressed: () => FlutterOverlayWindow.shareData(
+                                {'cmd': 'next'}),
+                          ),
+                        ],
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      _cover(24, 12),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(Icons.graphic_eq_rounded,
+                          color: Colors.white70, size: 16),
+                    ],
                   ),
-                  if (_expanded) _buildExpandedCard() else _buildCompactPill(),
-                ],
-              ),
-            ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildCompactPill() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _setExpanded(true),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: SizedBox(width: 34, height: 34, child: _buildArtImage()),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                _title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-              icon: Icon(
-                _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                color: Colors.white,
-                size: 22,
-              ),
-              onPressed: () => _sendCmd('toggle'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildExpandedCard() {
-    final maxMs = _durMs > 0 ? _durMs.toDouble() : 1.0;
-    final curMs = (_draggingMs ?? _posMs).toDouble().clamp(0.0, maxMs);
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.music_note_rounded, color: Colors.white, size: 15),
-              const SizedBox(width: 6),
-              const Expanded(
-                child: Text(
-                  'Mokalanc ',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              InkWell(
-                onTap: () => _setExpanded(false),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.keyboard_arrow_up_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 4),
-              InkWell(
-                onTap: () => _sendCmd('off'),
-                child: const Padding(
-                  padding: EdgeInsets.all(4),
-                  child: Icon(
-                    Icons.close_rounded,
-                    color: Colors.white70,
-                    size: 18,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            _title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          Text(
-            _artist.isEmpty ? 'Mokalanc' : _artist,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: Colors.white70, fontSize: 12),
-          ),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: 22,
-            child: SliderTheme(
-              data: SliderThemeData(
-                trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 11),
-                activeTrackColor: Colors.white,
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.28),
-                thumbColor: Colors.white,
-              ),
-              child: Slider(
-                min: 0.0,
-                max: maxMs,
-                value: curMs,
-                onChanged: _durMs <= 0
-                    ? null
-                    : (v) => setState(() => _draggingMs = v.round()),
-                onChangeEnd: _durMs <= 0
-                    ? null
-                    : (v) {
-                        final target = v.round();
-                        setState(() {
-                          _posMs = target;
-                          _draggingMs = null;
-                        });
-                        _sendCmd('seek', {'ms': target});
-                      },
-              ),
-            ),
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                _fmt(curMs.round()),
-                style: const TextStyle(color: Colors.white70, fontSize: 10.5),
-              ),
-              Text(
-                _fmt(_durMs),
-                style: const TextStyle(color: Colors.white70, fontSize: 10.5),
-              ),
-            ],
-          ),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: const Icon(Icons.shuffle_rounded, color: Colors.white, size: 20),
-                  onPressed: () => _sendCmd('shuffle'),
-                ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-                  icon: const Icon(Icons.skip_previous_rounded, color: Colors.white, size: 26),
-                  onPressed: () => _sendCmd('prev'),
-                ),
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.24),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: IconButton(
-                    padding: EdgeInsets.zero,
-                    icon: Icon(
-                      _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                      color: Colors.white,
-                      size: 24,
-                    ),
-                    onPressed: () => _sendCmd('toggle'),
-                  ),
-                ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
-                  icon: const Icon(Icons.skip_next_rounded, color: Colors.white, size: 26),
-                  onPressed: () => _sendCmd('next'),
-                ),
-                IconButton(
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  icon: const Icon(Icons.power_settings_new_rounded, color: Colors.white70, size: 20),
-                  onPressed: () => _sendCmd('off'),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

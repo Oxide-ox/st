@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/playlist.dart';
 import '../models/song.dart';
 import '../services/download_service.dart';
+import '../services/island_bridge.dart';
 import '../services/library_store.dart';
 import '../services/music_api.dart';
 import '../services/music_handler.dart';
@@ -58,6 +59,11 @@ class AppState extends ChangeNotifier {
   String dashboardFilter = 'Semua';
   bool loadingRecommendations = false;
 
+  String islandPreset = 'Berwarna';
+  bool islandAlwaysOn = true;
+  Map<String, int> _songPlayCounts = {};
+  Map<String, Song> _songCatalog = {};
+
   User? get _supabaseUser {
     try {
       return Supabase.instance.client.auth.currentUser;
@@ -81,6 +87,19 @@ class AppState extends ChangeNotifier {
     return map.values.take(6).toList();
   }
 
+  List<MapEntry<Song, int>> get topRecapSongs {
+    final entries = <MapEntry<Song, int>>[];
+    _songPlayCounts.forEach((id, count) {
+      final song = _songCatalog[id];
+      if (song != null) entries.add(MapEntry(song, count));
+    });
+    entries.sort((a, b) => b.value.compareTo(a.value));
+    return entries.take(5).toList();
+  }
+
+  int get totalPlays =>
+      _songPlayCounts.values.fold(0, (sum, count) => sum + count);
+
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     liquidGlass = _prefs.getBool('liquidGlass') ?? true;
@@ -91,6 +110,7 @@ class AppState extends ChangeNotifier {
       await _store.save(playlists);
     }
     await _loadTasteProfile();
+    await _loadStatsAndIsland();
     _listenTrackForLyrics();
     notifyListeners();
     loadRecommendations();
@@ -134,6 +154,49 @@ class AppState extends ChangeNotifier {
   void setDashboardFilter(String filter) {
     dashboardFilter = filter;
     notifyListeners();
+  }
+
+  Future<void> setIslandPreset(String preset) async {
+    islandPreset = preset;
+    await _prefs.setString('island_preset', preset);
+    await IslandBridge.updatePreset(preset);
+    notifyListeners();
+  }
+
+  Future<void> setIslandAlwaysOn(bool value) async {
+    islandAlwaysOn = value;
+    await _prefs.setBool('island_always_on', value);
+    notifyListeners();
+  }
+
+  Future<void> _loadStatsAndIsland() async {
+    islandPreset = _prefs.getString('island_preset') ?? 'Berwarna';
+    islandAlwaysOn = _prefs.getBool('island_always_on') ?? true;
+
+    try {
+      final rawCounts = _prefs.getString('recap_counts');
+      if (rawCounts != null) {
+        final decoded = json.decode(rawCounts) as Map<String, dynamic>;
+        _songPlayCounts = decoded.map((k, v) => MapEntry(k, (v as num).toInt()));
+      }
+      final rawCatalog = _prefs.getString('recap_catalog');
+      if (rawCatalog != null) {
+        final decoded = json.decode(rawCatalog) as Map<String, dynamic>;
+        _songCatalog = decoded.map(
+          (k, v) => MapEntry(k, Song.fromJson(v as Map<String, dynamic>)),
+        );
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _recordPlayCount(Song song) async {
+    _songPlayCounts[song.id] = (_songPlayCounts[song.id] ?? 0) + 1;
+    _songCatalog[song.id] = song;
+    await _prefs.setString('recap_counts', json.encode(_songPlayCounts));
+    await _prefs.setString(
+      'recap_catalog',
+      json.encode(_songCatalog.map((k, v) => MapEntry(k, v.toJson()))),
+    );
   }
 
   Future<void> _loadTasteProfile() async {
@@ -334,6 +397,7 @@ class AppState extends ChangeNotifier {
     try {
       await handler.playSong(song, contextQueue: queue);
       await _recordInteraction(artist: song.artist, playedSong: song, weight: 3);
+      await _recordPlayCount(song);
       notifyListeners();
     } catch (e) {
       debugPrint('play error: $e');
@@ -424,6 +488,16 @@ class AppState extends ChangeNotifier {
   Future<void> deletePlaylist(Playlist p) async {
     playlists.removeWhere((x) => x.id == p.id);
     await _persist();
+  }
+  
+  Future<void> renamePlaylist(Playlist p, String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.isEmpty) return;
+    final idx = playlists.indexWhere((x) => x.id == p.id);
+    if (idx != -1) {
+      playlists[idx] = Playlist(id: p.id, name: trimmed, songs: p.songs);
+      await _persist();
+    }
   }
 
   Future<void> addSong(Playlist p, Song song) async {

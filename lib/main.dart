@@ -54,7 +54,7 @@ class GlassMusicApp extends StatelessWidget {
         brightness: Brightness.dark,
         useMaterial3: true,
         colorSchemeSeed: const Color(0xFF8B5CF6),
-        scaffoldBackgroundColor: Colors.black,
+        scaffoldBackgroundColor: const Color(0xFF04060E),
       ),
       home: loggedIn ? const HomeShell() : const LoginPage(),
     );

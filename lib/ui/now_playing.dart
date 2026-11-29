@@ -68,7 +68,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         final item = snap.data;
         if (item == null) {
           return const Scaffold(
-            backgroundColor: Colors.black,
+            backgroundColor: Color(0xFF04060E),
             body: Center(child: CircularProgressIndicator()),
           );
         }
@@ -77,50 +77,39 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         final currentSong = h.currentSong;
         final sourceLabel = (item.album != null && item.album!.trim().isNotEmpty)
             ? item.album!
-            : (item.artist?.isNotEmpty == true ? item.artist! : 'Singo Tune');
+            : (item.artist?.isNotEmpty == true ? item.artist! : 'Mokalanc');
 
         return Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: const Color(0xFF04060E),
           body: Stack(
             children: [
               Positioned.fill(child: AlbumBackdrop(art: item.artUri)),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Colors.black.withValues(alpha: 0.25),
-                        Colors.black.withValues(alpha: 0.65),
-                        Colors.black.withValues(alpha: 0.92),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
               SafeArea(
                 child: Column(
                   children: [
-                    // Baris atas: tombol turun (v), sumber putar di tengah, titik tiga (⋮)
+                    // Baris atas dengan tombol GlassBox
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                       child: Row(
                         children: [
-                          IconButton(
-                            icon: const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white,
-                              size: 32,
+                          GestureDetector(
+                            onTap: () => Navigator.of(context).pop(),
+                            child: const GlassBox(
+                              radius: 14,
+                              padding: EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: Colors.white,
+                                size: 26,
+                              ),
                             ),
-                            onPressed: () => Navigator.of(context).pop(),
                           ),
                           Expanded(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 const Text(
-                                  'PUTAR DARI SINGO TUNE',
+                                  'PUTAR DARI MOKALANC',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
@@ -144,45 +133,42 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                               ],
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(
-                              Icons.more_vert_rounded,
-                              color: Colors.white,
-                            ),
-                            onPressed: currentSong == null
+                          GestureDetector(
+                            onTap: currentSong == null
                                 ? null
                                 : () => showSongActions(context, currentSong),
+                            child: const GlassBox(
+                              radius: 14,
+                              padding: EdgeInsets.all(8),
+                              child: Icon(
+                                Icons.more_vert_rounded,
+                                color: Colors.white,
+                                size: 24,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                     ),
 
-                    // Isi halaman yang bisa di-scroll ke bawah untuk melihat lirik
+                    // Isi halaman yang bisa di-scroll
                     Expanded(
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
+                        padding: const EdgeInsets.fromLTRB(24, 14, 24, 32),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // Cover album kotak besar berpinggir melengkung
+                            // Cover album dibungkus GlassBox
                             AspectRatio(
                               aspectRatio: 1,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(alpha: 0.45),
-                                      blurRadius: 28,
-                                      offset: const Offset(0, 14),
-                                    ),
-                                  ],
-                                ),
+                              child: GlassBox(
+                                radius: 22,
+                                padding: const EdgeInsets.all(4),
                                 child: ClipRRect(
                                   borderRadius: BorderRadius.circular(18),
                                   child: item.artUri == null
                                       ? const ColoredBox(
-                                          color: Color(0xFF1F1635),
+                                          color: Color(0xFF12152B),
                                           child: Icon(
                                             Icons.music_note_rounded,
                                             color: Colors.white54,
@@ -193,9 +179,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 26),
+                            const SizedBox(height: 24),
 
-                            // Judul & artis rata kiri + tombol (+) tambah ke playlist di kanan
+                            // Judul, artis & tombol tambah ke playlist (GlassBox)
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
@@ -228,25 +214,28 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                   ),
                                 ),
                                 const SizedBox(width: 12),
-                                IconButton(
-                                  tooltip: 'Tambah ke playlist',
-                                  icon: const Icon(
-                                    Icons.add_circle_outline_rounded,
-                                    color: Colors.white,
-                                    size: 30,
-                                  ),
-                                  onPressed: currentSong == null
+                                GestureDetector(
+                                  onTap: currentSong == null
                                       ? null
                                       : () => pickPlaylist(
                                             context,
                                             (p) => state.addSong(p, currentSong),
                                           ),
+                                  child: const GlassBox(
+                                    radius: 16,
+                                    padding: EdgeInsets.all(10),
+                                    child: Icon(
+                                      Icons.add_rounded,
+                                      color: Colors.white,
+                                      size: 24,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 14),
+                            const SizedBox(height: 16),
 
-                            // Seekbar durasi & 5 tombol kontrol Spotify
+                            // Panel Seekbar & Tombol Kontrol dalam GlassBox
                             StreamBuilder<PlaybackState>(
                               stream: h.playbackState,
                               builder: (context, psSnap) {
@@ -268,195 +257,249 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                             pos.inMilliseconds.toDouble())
                                         .clamp(0.0, maxMs);
 
-                                    return Column(
-                                      children: [
-                                        SliderTheme(
-                                          data: SliderThemeData(
-                                            trackHeight: 3.2,
-                                            thumbShape:
-                                                const RoundSliderThumbShape(
-                                              enabledThumbRadius: 5.5,
+                                    return GlassBox(
+                                      radius: 22,
+                                      padding: const EdgeInsets.fromLTRB(
+                                          14, 12, 14, 14),
+                                      child: Column(
+                                        children: [
+                                          SliderTheme(
+                                            data: SliderThemeData(
+                                              trackHeight: 3.4,
+                                              thumbShape:
+                                                  const RoundSliderThumbShape(
+                                                enabledThumbRadius: 5.5,
+                                              ),
+                                              overlayShape:
+                                                  const RoundSliderOverlayShape(
+                                                overlayRadius: 12,
+                                              ),
+                                              activeTrackColor: Colors.white,
+                                              inactiveTrackColor: Colors.white
+                                                  .withValues(alpha: 0.24),
+                                              thumbColor: Colors.white,
                                             ),
-                                            overlayShape:
-                                                const RoundSliderOverlayShape(
-                                              overlayRadius: 12,
+                                            child: Slider(
+                                              min: 0.0,
+                                              max: maxMs,
+                                              value: currentMs,
+                                              onChanged:
+                                                  total.inMilliseconds <= 0
+                                                      ? null
+                                                      : (v) => setState(
+                                                          () => _dragMs = v),
+                                              onChangeEnd:
+                                                  total.inMilliseconds <= 0
+                                                      ? null
+                                                      : (v) {
+                                                          setState(() =>
+                                                              _dragMs = null);
+                                                          h.seek(
+                                                            Duration(
+                                                              milliseconds:
+                                                                  v.round(),
+                                                            ),
+                                                          );
+                                                        },
                                             ),
-                                            activeTrackColor: Colors.white,
-                                            inactiveTrackColor: Colors.white
-                                                .withValues(alpha: 0.24),
-                                            thumbColor: Colors.white,
                                           ),
-                                          child: Slider(
-                                            min: 0.0,
-                                            max: maxMs,
-                                            value: currentMs,
-                                            onChanged: total.inMilliseconds <= 0
-                                                ? null
-                                                : (v) =>
-                                                    setState(() => _dragMs = v),
-                                            onChangeEnd:
-                                                total.inMilliseconds <= 0
-                                                    ? null
-                                                    : (v) {
-                                                        setState(
-                                                            () => _dragMs = null);
-                                                        h.seek(
-                                                          Duration(
-                                                            milliseconds:
-                                                                v.round(),
-                                                          ),
-                                                        );
-                                                      },
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment
+                                                      .spaceBetween,
+                                              children: [
+                                                Text(
+                                                  _fmt(
+                                                    Duration(
+                                                      milliseconds:
+                                                          currentMs.round(),
+                                                    ),
+                                                  ),
+                                                  style: const TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 11.5,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  _fmt(total),
+                                                  style: const TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 11.5,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
                                           ),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 4,
-                                          ),
-                                          child: Row(
+                                          const SizedBox(height: 10),
+                                          Row(
                                             mainAxisAlignment:
                                                 MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Text(
-                                                _fmt(
-                                                  Duration(
-                                                    milliseconds:
-                                                        currentMs.round(),
+                                              GestureDetector(
+                                                onTap: () =>
+                                                    h.customAction('shuffle'),
+                                                child: GlassBox(
+                                                  radius: 14,
+                                                  padding:
+                                                      const EdgeInsets.all(10),
+                                                  child: Icon(
+                                                    Icons.shuffle_rounded,
+                                                    color: isShuffle
+                                                        ? const Color(
+                                                            0xFF1DB954)
+                                                        : Colors.white70,
+                                                    size: 22,
                                                   ),
                                                 ),
-                                                style: const TextStyle(
-                                                  color: Colors.white70,
-                                                  fontSize: 11.5,
+                                              ),
+                                              GestureDetector(
+                                                onTap: () =>
+                                                    h.skipToPrevious(),
+                                                child: const GlassBox(
+                                                  radius: 16,
+                                                  padding: EdgeInsets.all(10),
+                                                  child: Icon(
+                                                    Icons.skip_previous_rounded,
+                                                    color: Colors.white,
+                                                    size: 30,
+                                                  ),
                                                 ),
                                               ),
-                                              Text(
-                                                _fmt(total),
-                                                style: const TextStyle(
-                                                  color: Colors.white70,
-                                                  fontSize: 11.5,
+                                              GestureDetector(
+                                                onTap: () => playing
+                                                    ? h.pause()
+                                                    : h.play(),
+                                                child: Container(
+                                                  width: 62,
+                                                  height: 62,
+                                                  decoration:
+                                                      const BoxDecoration(
+                                                    color: Colors.white,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: Icon(
+                                                    playing
+                                                        ? Icons.pause_rounded
+                                                        : Icons
+                                                            .play_arrow_rounded,
+                                                    color: Colors.black,
+                                                    size: 34,
+                                                  ),
+                                                ),
+                                              ),
+                                              GestureDetector(
+                                                onTap: () => h.skipToNext(),
+                                                child: const GlassBox(
+                                                  radius: 16,
+                                                  padding: EdgeInsets.all(10),
+                                                  child: Icon(
+                                                    Icons.skip_next_rounded,
+                                                    color: Colors.white,
+                                                    size: 30,
+                                                  ),
+                                                ),
+                                              ),
+                                              GestureDetector(
+                                                onTap: () => h
+                                                    .customAction('auto_next'),
+                                                child: GlassBox(
+                                                  radius: 14,
+                                                  padding:
+                                                      const EdgeInsets.all(10),
+                                                  child: Icon(
+                                                    Icons.repeat_rounded,
+                                                    color: isAutoNext
+                                                        ? const Color(
+                                                            0xFF1DB954)
+                                                        : Colors.white70,
+                                                    size: 22,
+                                                  ),
                                                 ),
                                               ),
                                             ],
                                           ),
-                                        ),
-                                        const SizedBox(height: 14),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            IconButton(
-                                              tooltip: 'Acak',
-                                              icon: Icon(
-                                                Icons.shuffle_rounded,
-                                                color: isShuffle
-                                                    ? const Color(0xFF1DB954)
-                                                    : Colors.white70,
-                                                size: 24,
-                                              ),
-                                              onPressed: () =>
-                                                  h.customAction('shuffle'),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Sebelumnya',
-                                              icon: const Icon(
-                                                Icons.skip_previous_rounded,
-                                                color: Colors.white,
-                                                size: 38,
-                                              ),
-                                              onPressed: () =>
-                                                  h.skipToPrevious(),
-                                            ),
-                                            GestureDetector(
-                                              onTap: () => playing
-                                                  ? h.pause()
-                                                  : h.play(),
-                                              child: Container(
-                                                width: 64,
-                                                height: 64,
-                                                decoration: const BoxDecoration(
-                                                  color: Colors.white,
-                                                  shape: BoxShape.circle,
-                                                ),
-                                                child: Icon(
-                                                  playing
-                                                      ? Icons.pause_rounded
-                                                      : Icons
-                                                          .play_arrow_rounded,
-                                                  color: Colors.black,
-                                                  size: 36,
-                                                ),
-                                              ),
-                                            ),
-                                            IconButton(
-                                              tooltip: 'Berikutnya',
-                                              icon: const Icon(
-                                                Icons.skip_next_rounded,
-                                                color: Colors.white,
-                                                size: 38,
-                                              ),
-                                              onPressed: () => h.skipToNext(),
-                                            ),
-                                            IconButton(
-                                              tooltip: isAutoNext
-                                                  ? 'Auto Next: Aktif'
-                                                  : 'Auto Next: Mati',
-                                              icon: Icon(
-                                                Icons.repeat_rounded,
-                                                color: isAutoNext
-                                                    ? const Color(0xFF1DB954)
-                                                    : Colors.white70,
-                                                size: 24,
-                                              ),
-                                              onPressed: () =>
-                                                  h.customAction('auto_next'),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
+                                        ],
+                                      ),
                                     );
                                   },
                                 );
                               },
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
 
-                            // Baris bawah: tombol Lirik & Download
+                            // Baris tombol Lirik & Download (GlassBox)
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                IconButton(
-                                  tooltip: 'Tampilkan / Sembunyikan Lirik',
-                                  icon: Icon(
-                                    Icons.lyrics_outlined,
-                                    color: _showLyrics
-                                        ? const Color(0xFF1DB954)
-                                        : Colors.white70,
-                                    size: 22,
-                                  ),
-                                  onPressed: () {
+                                GestureDetector(
+                                  onTap: () {
                                     setState(() => _showLyrics = !_showLyrics);
                                   },
+                                  child: GlassBox(
+                                    radius: 14,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 9),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.lyrics_outlined,
+                                          color: _showLyrics
+                                              ? const Color(0xFF1DB954)
+                                              : Colors.white70,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'Lirik',
+                                          style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                                 ),
                                 if (currentSong != null)
-                                  IconButton(
-                                    tooltip: 'Download ke playlist',
-                                    icon: const Icon(
-                                      Icons.download_for_offline_outlined,
-                                      color: Colors.white70,
-                                      size: 23,
-                                    ),
-                                    onPressed: () => pickPlaylist(
+                                  GestureDetector(
+                                    onTap: () => pickPlaylist(
                                       context,
                                       (p) =>
                                           state.downloadInto(p, currentSong),
+                                    ),
+                                    child: const GlassBox(
+                                      radius: 14,
+                                      padding: EdgeInsets.symmetric(
+                                          horizontal: 14, vertical: 9),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.download_for_offline_outlined,
+                                            color: Colors.white70,
+                                            size: 20,
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Download',
+                                            style: TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                               ],
                             ),
 
-                            // Kartu Synced Lyrics
+                            // Kartu Synced Lyrics dibungkus GlassBox
                             if (_showLyrics) ...[
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 12),
                               _buildLyricsCard(state, h, item),
                             ],
                           ],
@@ -478,13 +521,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
     AudioHandler h,
     MediaItem item,
   ) {
-    return Container(
+    return GlassBox(
+      radius: 22,
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.11),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -499,17 +538,18 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                 ),
               ),
               const Spacer(),
-              IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(),
-                tooltip: 'Muat ulang lirik',
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  color: Colors.white70,
-                  size: 20,
-                ),
-                onPressed: () =>
+              GestureDetector(
+                onTap: () =>
                     state.fetchSyncedLyrics(item.title, item.artist ?? ''),
+                child: const GlassBox(
+                  radius: 10,
+                  padding: EdgeInsets.all(6),
+                  child: Icon(
+                    Icons.refresh_rounded,
+                    color: Colors.white70,
+                    size: 18,
+                  ),
+                ),
               ),
             ],
           ),
