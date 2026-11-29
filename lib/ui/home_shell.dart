@@ -37,7 +37,12 @@ class _HomeShellState extends State<HomeShell> {
                 children: const [SearchTab(), LibraryTab(), SettingsTab()],
               ),
             ),
-            const InAppDynamicIslandOverlay(),
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 6,
+              left: 16,
+              right: 16,
+              child: const InAppDynamicIslandOverlay(),
+            ),
           ],
         ),
       ),

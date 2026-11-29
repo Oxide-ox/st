@@ -108,33 +108,28 @@ class _InAppDynamicIslandOverlayState extends State<InAppDynamicIslandOverlay> {
         final item = snap.data;
         if (item == null) return const SizedBox.shrink();
 
-        return Positioned(
-          top: MediaQuery.of(context).padding.top + 6,
-          left: 16,
-          right: 16,
-          child: Center(
-            child: GestureDetector(
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: _wrapGlassBlur(
-                preset: state.islandPreset,
-                expanded: _expanded,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeOutCubic,
-                  width:
-                      _expanded ? MediaQuery.of(context).size.width - 32 : 210,
-                  padding: EdgeInsets.symmetric(
-                    horizontal: _expanded ? 16 : 12,
-                    vertical: _expanded ? 14 : 7,
-                  ),
-                  decoration: islandPresetDecoration(
-                    state.islandPreset,
-                    expanded: _expanded,
-                  ),
-                  child: _expanded
-                      ? _buildExpanded(context, state, item)
-                      : _buildCompact(item),
+        return Center(
+          child: GestureDetector(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: _wrapGlassBlur(
+              preset: state.islandPreset,
+              expanded: _expanded,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                width:
+                    _expanded ? MediaQuery.of(context).size.width - 32 : 210,
+                padding: EdgeInsets.symmetric(
+                  horizontal: _expanded ? 16 : 12,
+                  vertical: _expanded ? 14 : 7,
                 ),
+                decoration: islandPresetDecoration(
+                  state.islandPreset,
+                  expanded: _expanded,
+                ),
+                child: _expanded
+                    ? _buildExpanded(context, state, item)
+                    : _buildCompact(item),
               ),
             ),
           ),
