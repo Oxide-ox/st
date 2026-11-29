@@ -1,4 +1,4 @@
-package com.singo.tune
+package com.mokalanc.app
 
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -9,13 +9,13 @@ class MainActivity : AudioServiceActivity() {
         super.configureFlutterEngine(flutterEngine)
         val ch = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "com.singo.tune/custom_notif"
+            "com.mokalanc.app/custom_notif"
         )
         CustomMusicNotif.channel = ch
         ch.setMethodCallHandler { call, result ->
             when (call.method) {
                 "show" -> {
-                    val title = call.argument<String>("title") ?: "Singo Tune"
+                    val title = call.argument<String>("title") ?: "Mokalanc"
                     val artist = call.argument<String>("artist") ?: ""
                     val art = call.argument<String>("art")
                     val playing = call.argument<Boolean>("playing") ?: false

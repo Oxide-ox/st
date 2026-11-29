@@ -1,4 +1,4 @@
-package com.singo.tune
+package com.mokalanc.app
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
