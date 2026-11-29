@@ -47,6 +47,9 @@ class AppState extends ChangeNotifier {
   String? downloadingId;
   double downloadProgress = 0;
 
+  bool importingPlaylist = false;
+  String importStatus = '';
+
   bool isLoadingLyrics = false;
   List<LyricLine> syncedLyrics = [];
   String? lyricErrorMessage;
@@ -105,9 +108,10 @@ class AppState extends ChangeNotifier {
     liquidGlass = _prefs.getBool('liquidGlass') ?? true;
     userEmail = _supabaseUser?.email ?? _prefs.getString('userEmail');
     playlists = await _store.load();
+    await _syncPlaylistsFromCloud();
     if (playlists.isEmpty) {
       playlists = [Playlist(id: _newId(), name: 'Favorit')];
-      await _store.save(playlists);
+      await _persist();
     }
     await _loadTasteProfile();
     await _loadStatsAndIsland();
@@ -132,6 +136,7 @@ class AppState extends ChangeNotifier {
       userEmail = email;
       _prefs.setString('userEmail', email);
     }
+    _syncPlaylistsFromCloud().then((_) => notifyListeners());
     _loadTasteProfile().then((_) => loadRecommendations(forceRefresh: true));
     notifyListeners();
   }
@@ -336,7 +341,8 @@ class AppState extends ChangeNotifier {
         mixPool.addAll(hits.take(8));
         if (hits.isNotEmpty) {
           shelves.add(
-            SpotifyShelf(title: 'Terpopuler Hari Ini', songs: hits.take(12).toList()),
+            SpotifyShelf(
+                title: 'Terpopuler Hari Ini', songs: hits.take(12).toList()),
           );
         }
         if (viral.isNotEmpty) {
@@ -485,19 +491,21 @@ class AppState extends ChangeNotifier {
     await _persist();
   }
 
-  Future<void> deletePlaylist(Playlist p) async {
-    playlists.removeWhere((x) => x.id == p.id);
-    await _persist();
-  }
-  
   Future<void> renamePlaylist(Playlist p, String newName) async {
     final trimmed = newName.trim();
     if (trimmed.isEmpty) return;
     final idx = playlists.indexWhere((x) => x.id == p.id);
     if (idx != -1) {
-      playlists[idx] = Playlist(id: p.id, name: trimmed, songs: p.songs);
+      final updated = Playlist(id: p.id, name: trimmed);
+      updated.songs.addAll(p.songs);
+      playlists[idx] = updated;
       await _persist();
     }
+  }
+
+  Future<void> deletePlaylist(Playlist p) async {
+    playlists.removeWhere((x) => x.id == p.id);
+    await _persist();
   }
 
   Future<void> addSong(Playlist p, Song song) async {
@@ -510,6 +518,85 @@ class AppState extends ChangeNotifier {
   Future<void> removeSong(Playlist p, Song song) async {
     p.songs.removeWhere((s) => s.id == song.id);
     await _persist();
+  }
+
+  /// Import playlist dari link Spotify via spotifydown.net API
+  Future<String?> importSpotifyPlaylist(String spotifyUrl) async {
+    final cleanUrl = spotifyUrl.trim();
+    if (cleanUrl.isEmpty || importingPlaylist) return null;
+
+    importingPlaylist = true;
+    importStatus = 'Mengambil data playlist Spotify...';
+    notifyListeners();
+
+    try {
+      final endpoint = Uri.parse(
+        'https://spotifydown.net/api/spotify/?url=${Uri.encodeComponent(cleanUrl)}',
+      );
+      final res = await http.get(endpoint);
+      if (res.statusCode != 200) {
+        return 'Gagal terhubung ke server Spotify (${res.statusCode})';
+      }
+
+      final data = json.decode(res.body) as Map<String, dynamic>;
+      final playlistTitle =
+          (data['title'] ?? 'Playlist Spotify').toString().trim();
+      final rawTracks = data['tracks'];
+
+      if (rawTracks is! List || rawTracks.isEmpty) {
+        return 'Playlist kosong atau link tidak valid';
+      }
+
+      final newPlaylist = Playlist(
+        id: _newId(),
+        name: playlistTitle.isEmpty ? 'Playlist Spotify' : playlistTitle,
+      );
+      playlists.add(newPlaylist);
+      await _persist();
+
+      final total = rawTracks.length;
+      for (int i = 0; i < total; i++) {
+        final item = rawTracks[i] as Map<String, dynamic>;
+        final title = (item['title'] ?? '').toString().trim();
+        final artist = (item['artist'] ?? '').toString().trim();
+        final thumb = (item['thumbnail'] ?? '').toString().trim();
+        if (title.isEmpty) continue;
+
+        importStatus = 'Mengimpor ${i + 1}/$total: $title';
+        notifyListeners();
+
+        try {
+          final found = await api.search('$title $artist');
+          if (found.isNotEmpty) {
+            final best = found.first;
+            final song = Song(
+              id: best.id,
+              title: title,
+              artist: artist.isNotEmpty ? artist : best.artist,
+              album: playlistTitle,
+              thumbnail: thumb.isNotEmpty ? thumb : best.thumbnail,
+            );
+            if (!newPlaylist.songs.any((s) => s.id == song.id)) {
+              newPlaylist.songs.add(song);
+            }
+          }
+        } catch (_) {}
+
+        // Simpan bertahap setiap 5 lagu agar langsung muncul di UI & cloud
+        if ((i + 1) % 5 == 0 || i == total - 1) {
+          await _persist();
+        }
+      }
+
+      return null;
+    } catch (e) {
+      debugPrint('import spotify error: $e');
+      return 'Terjadi kesalahan saat mengimpor playlist';
+    } finally {
+      importingPlaylist = false;
+      importStatus = '';
+      notifyListeners();
+    }
   }
 
   Future<void> downloadInto(Playlist p, Song song) async {
@@ -549,8 +636,84 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// Muat playlist dari akun Supabase saat ganti HP / login ulang
+  Future<void> _syncPlaylistsFromCloud() async {
+    final uid = _supabaseUser?.id;
+    if (uid == null) return;
+
+    try {
+      final row = await Supabase.instance.client
+          .from('users')
+          .select('playlists')
+          .eq('id', uid)
+          .maybeSingle();
+
+      final remoteList = row?['playlists'];
+      if (remoteList is List && remoteList.isNotEmpty) {
+        final cloudPlaylists = <Playlist>[];
+        for (final raw in remoteList) {
+          if (raw is Map<String, dynamic>) {
+            final pl = Playlist(
+              id: (raw['id'] ?? _newId()).toString(),
+              name: (raw['name'] ?? 'Playlist').toString(),
+            );
+            final songsRaw = raw['songs'];
+            if (songsRaw is List) {
+              for (final sr in songsRaw) {
+                if (sr is Map<String, dynamic>) {
+                  pl.songs.add(Song.fromJson(sr));
+                }
+              }
+            }
+            cloudPlaylists.add(pl);
+          }
+        }
+
+        if (cloudPlaylists.isNotEmpty) {
+          // Gabungkan playlist lokal (jika ada yang berisi lagu) dengan cloud
+          final merged = <String, Playlist>{
+            for (final cp in cloudPlaylists) cp.id: cp,
+          };
+          for (final lp in playlists) {
+            if (lp.songs.isNotEmpty && !merged.containsKey(lp.id)) {
+              merged[lp.id] = lp;
+            }
+          }
+          playlists = merged.values.toList();
+          await _store.save(playlists);
+        }
+      } else if (playlists.isNotEmpty) {
+        await _pushPlaylistsToCloud();
+      }
+    } catch (e) {
+      debugPrint('sync playlists from cloud error: $e');
+    }
+  }
+
+  Future<void> _pushPlaylistsToCloud() async {
+    final uid = _supabaseUser?.id;
+    if (uid == null) return;
+
+    try {
+      final payload = playlists
+          .map((p) => {
+                'id': p.id,
+                'name': p.name,
+                'songs': p.songs.map((s) => s.toJson()).toList(),
+              })
+          .toList();
+
+      await Supabase.instance.client
+          .from('users')
+          .update({'playlists': payload}).eq('id', uid);
+    } catch (e) {
+      debugPrint('push playlists to cloud error: $e');
+    }
+  }
+
   Future<void> _persist() async {
     await _store.save(playlists);
+    await _pushPlaylistsToCloud();
     notifyListeners();
   }
 

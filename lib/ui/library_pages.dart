@@ -5,29 +5,128 @@ import '../state/app_state.dart';
 import 'dynamic_island_page.dart';
 import 'glass.dart';
 
-class LibraryTab extends StatelessWidget {
+class LibraryTab extends StatefulWidget {
   const LibraryTab({super.key});
+
+  @override
+  State<LibraryTab> createState() => _LibraryTabState();
+}
+
+class _LibraryTabState extends State<LibraryTab> {
+  bool _fabOpen = false;
 
   @override
   Widget build(BuildContext context) {
     final s = context.watch<AppState>();
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: GestureDetector(
-        onTap: () => _createDialog(context),
-        child: const GlassBox(
-          radius: 18,
-          padding: EdgeInsets.all(16),
-          child: Icon(Icons.add_rounded, color: Colors.white, size: 28),
-        ),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (_fabOpen) ...[
+            GestureDetector(
+              onTap: () {
+                setState(() => _fabOpen = false);
+                _importSpotifyDialog(context);
+              },
+              child: const GlassBox(
+                radius: 16,
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.download_rounded,
+                        color: Color(0xFF1DB954), size: 22),
+                    SizedBox(width: 8),
+                    Text(
+                      'Import Playlist Spotify',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            GestureDetector(
+              onTap: () {
+                setState(() => _fabOpen = false);
+                _createDialog(context);
+              },
+              child: const GlassBox(
+                radius: 16,
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                    SizedBox(width: 8),
+                    Text(
+                      'Buat Playlist Baru',
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          GestureDetector(
+            onTap: () => setState(() => _fabOpen = !_fabOpen),
+            child: GlassBox(
+              radius: 18,
+              padding: const EdgeInsets.all(15),
+              child: AnimatedRotation(
+                turns: _fabOpen ? 0.5 : 0.0,
+                duration: const Duration(milliseconds: 220),
+                child: const Icon(
+                  Icons.keyboard_arrow_up_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 110),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
           children: [
             const Text('Playlist Kamu',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
+            if (s.importingPlaylist) ...[
+              GlassBox(
+                radius: 16,
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Color(0xFF1DB954),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        s.importStatus,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             for (final p in s.playlists)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
@@ -141,6 +240,54 @@ class LibraryTab extends StatelessWidget {
       await context.read<AppState>().createPlaylist(name);
     }
   }
+
+  Future<void> _importSpotifyDialog(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final url = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF12152B),
+        title: const Row(
+          children: [
+            Icon(Icons.download_rounded, color: Color(0xFF1DB954)),
+            SizedBox(width: 8),
+            Text('Import Playlist Spotify'),
+          ],
+        ),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Tempel link open.spotify.com/playlist/...',
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx), child: const Text('Batal')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF1DB954),
+              foregroundColor: Colors.black,
+            ),
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Import',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+
+    if (url != null && url.isNotEmpty && context.mounted) {
+      final err =
+          await context.read<AppState>().importSpotifyPlaylist(url);
+      if (err != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err)),
+        );
+      }
+    }
+  }
 }
 
 Future<void> showRenamePlaylistDialog(BuildContext context, Playlist p) async {
@@ -220,7 +367,6 @@ class PlaylistPage extends StatelessWidget {
           SafeArea(
             child: Column(
               children: [
-                // Header dengan tombol kembali, judul, rename & hapus
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                   child: Row(
@@ -282,8 +428,6 @@ class PlaylistPage extends StatelessWidget {
                     ],
                   ),
                 ),
-
-                // Tombol Putar Semua (mengirim seluruh p.songs ke antrean)
                 if (p.songs.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -309,8 +453,6 @@ class PlaylistPage extends StatelessWidget {
                       ),
                     ),
                   ),
-
-                // Daftar lagu dalam GlassBox + queue: p.songs agar auto-next jalan ke semua lagu
                 Expanded(
                   child: p.songs.isEmpty
                       ? const Center(
