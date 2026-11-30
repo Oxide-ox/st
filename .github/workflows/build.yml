@@ -33,5 +33,5 @@ jobs:
       - name: Upload APK Hasil Build
         uses: actions/upload-artifact@v4
         with:
-          name: oxide-apps
+          name: Mokalanc
           path: build/app/outputs/flutter-apk/app-release.apk
