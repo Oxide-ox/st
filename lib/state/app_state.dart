@@ -371,6 +371,7 @@ class AppState extends ChangeNotifier {
       }
 
       spotifyShelves = shelves;
+      handler.warmUpSongs(quickGridSongs, limit: 6);
     } catch (e) {
       debugPrint('spotify shelves error: $e');
     }
@@ -386,6 +387,7 @@ class AppState extends ChangeNotifier {
     try {
       results = await api.search(query.trim());
       await _recordInteraction(query: query, weight: 2);
+      handler.warmUpSongs(results, limit: 5);
     } catch (e) {
       debugPrint('search error: $e');
       results = [];

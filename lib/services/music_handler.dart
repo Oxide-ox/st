@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 import '../models/song.dart';
 import 'music_api.dart';
 
@@ -9,7 +11,8 @@ class MusicHandler extends BaseAudioHandler {
     _player.playbackEventStream.listen((_) => _broadcast());
     _player.playerStateStream.listen((state) {
       _broadcast();
-      if (state.processingState == ProcessingState.completed) {
+      if (state.processingState == ProcessingState.completed &&
+          !_isLoadingTrack) {
         _onTrackCompleted();
       }
     });
@@ -28,11 +31,55 @@ class MusicHandler extends BaseAudioHandler {
   bool _shuffle = false;
   bool _autoNext = true;
   bool _handlingComplete = false;
+  bool _isLoadingTrack = false;
+  int _playRequestId = 0;
+
+  final Map<String, ({String url, DateTime expiresAt})> _urlCache = {};
+  final Set<String> _resolvingIds = {};
 
   bool get autoNext => _autoNext;
 
   Song? get currentSong =>
       (_index >= 0 && _index < _songs.length) ? _songs[_index] : null;
+
+  /// Panggil saat hasil pencarian muncul atau halaman playlist dibuka
+  /// agar URL 5 lagu pertama langsung siap sebelum diklik
+  Future<void> warmUpSongs(List<Song> songs, {int limit = 5}) async {
+    for (final song in songs.take(limit)) {
+      if (song.isDownloaded && song.localPath != null) continue;
+      _getStreamUrl(song).catchError((_) => '');
+    }
+  }
+
+  Future<String> _getStreamUrl(Song song) async {
+    if (song.isDownloaded && song.localPath != null) {
+      return song.localPath!;
+    }
+    final cached = _urlCache[song.id];
+    if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
+      return cached.url;
+    }
+
+    if (_resolvingIds.contains(song.id)) {
+      while (_resolvingIds.contains(song.id)) {
+        await Future.delayed(const Duration(milliseconds: 100));
+      }
+      final afterWait = _urlCache[song.id];
+      if (afterWait != null) return afterWait.url;
+    }
+
+    _resolvingIds.add(song.id);
+    try {
+      final url = await _api.resolveMp3(song.id);
+      _urlCache[song.id] = (
+        url: url,
+        expiresAt: DateTime.now().add(const Duration(minutes: 15)),
+      );
+      return url;
+    } finally {
+      _resolvingIds.remove(song.id);
+    }
+  }
 
   Future<void> playQueue(List<Song> songs, {int initialIndex = 0}) async {
     if (songs.isEmpty) return;
@@ -65,7 +112,9 @@ class MusicHandler extends BaseAudioHandler {
   }
 
   Future<void> _onTrackCompleted() async {
-    if (_handlingComplete || !_autoNext || _songs.isEmpty) return;
+    if (_handlingComplete || _isLoadingTrack || !_autoNext || _songs.isEmpty) {
+      return;
+    }
     if (_songs.length == 1) {
       await _player.seek(Duration.zero);
       await _player.pause();
@@ -81,30 +130,66 @@ class MusicHandler extends BaseAudioHandler {
     }
   }
 
-  Future<void> _playAtIndex(int targetIndex, {int attempt = 0}) async {
+  Future<void> _playAtIndex(int targetIndex, {bool isAutoSkip = false}) async {
     if (_songs.isEmpty) return;
+    final reqId = ++_playRequestId;
+    _isLoadingTrack = true;
+
     _index = targetIndex % _songs.length;
     final song = _songs[_index];
     final tag = _toMediaItem(song);
     mediaItem.add(tag);
 
     try {
-      final source = song.isDownloaded
-          ? AudioSource.file(song.localPath!, tag: tag)
-          : AudioSource.uri(Uri.parse(await _api.resolveMp3(song.id)), tag: tag);
+      await _player.stop();
+      if (reqId != _playRequestId) return;
 
-      final dur = await _player.setAudioSource(source);
+      final AudioSource source;
+      if (song.isDownloaded && song.localPath != null) {
+        source = AudioSource.file(song.localPath!, tag: tag);
+      } else {
+        final streamUrl = await _getStreamUrl(song);
+        if (reqId != _playRequestId) return;
+
+        final dir = await getTemporaryDirectory();
+        final cacheFile = File('${dir.path}/stream_${song.id}.mp3');
+        source = LockCachingAudioSource(
+          Uri.parse(streamUrl),
+          cacheFile: cacheFile,
+          tag: tag,
+        );
+      }
+
+      final dur = await _player.setAudioSource(source, preload: true);
+      if (reqId != _playRequestId) return;
+
       if (dur != null) {
         mediaItem.add(tag.copyWith(duration: dur));
       }
       await _player.play();
+
+      // Siapkan 3 lagu berikutnya di antrean supaya pas Next langsung bunyi
+      _prefetchUpcoming();
     } catch (_) {
-      if (attempt < 2 && _songs.length > 1) {
-        await _playAtIndex((_index + 1) % _songs.length, attempt: attempt + 1);
-      } else if (attempt == 0) {
-        rethrow;
+      // Hapus cache URL kalau link bermasalah, tapi JANGAN auto-skip saat user baru klik lagu
+      _urlCache.remove(song.id);
+      if (isAutoSkip && _songs.length > 1 && reqId == _playRequestId) {
+        await _playAtIndex((_index + 1) % _songs.length, isAutoSkip: true);
+      }
+    } finally {
+      if (reqId == _playRequestId) {
+        _isLoadingTrack = false;
       }
     }
+  }
+
+  void _prefetchUpcoming() {
+    if (_songs.length <= 1) return;
+    final upcoming = <Song>[];
+    for (int i = 1; i <= 3 && i < _songs.length; i++) {
+      upcoming.add(_songs[(_index + i) % _songs.length]);
+    }
+    warmUpSongs(upcoming, limit: 3);
   }
 
   MediaItem _toMediaItem(Song song) => MediaItem(
@@ -150,7 +235,8 @@ class MusicHandler extends BaseAudioHandler {
   }
 
   @override
-  Future<dynamic> customAction(String name, [Map<String, dynamic>? extras]) async {
+  Future<dynamic> customAction(String name,
+      [Map<String, dynamic>? extras]) async {
     if (name == 'shuffle') {
       _shuffle = !_shuffle;
       await _player.setShuffleModeEnabled(_shuffle);
@@ -164,6 +250,8 @@ class MusicHandler extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    _playRequestId++;
+    _isLoadingTrack = false;
     await _player.stop();
     await super.stop();
   }
