@@ -123,7 +123,7 @@ class MusicHandler extends BaseAudioHandler {
 
     _handlingComplete = true;
     try {
-      await skipToNext();
+      await skipToNext(isAutoSkip: true);
     } catch (_) {
     } finally {
       _handlingComplete = false;
@@ -166,7 +166,9 @@ class MusicHandler extends BaseAudioHandler {
       if (dur != null) {
         mediaItem.add(tag.copyWith(duration: dur));
       }
-      await _player.play();
+
+      // Tanpa await agar _isLoadingTrack langsung false & prefetch segera jalan
+      _player.play();
 
       // Siapkan 3 lagu berikutnya di antrean supaya pas Next langsung bunyi
       _prefetchUpcoming();
@@ -210,7 +212,7 @@ class MusicHandler extends BaseAudioHandler {
   Future<void> seek(Duration position) => _player.seek(position);
 
   @override
-  Future<void> skipToNext() async {
+  Future<void> skipToNext({bool isAutoSkip = false}) async {
     if (_songs.isEmpty) return;
     if (_shuffle && _songs.length > 1) {
       final rnd = Random();
@@ -218,10 +220,10 @@ class MusicHandler extends BaseAudioHandler {
       while (nextIdx == _index) {
         nextIdx = rnd.nextInt(_songs.length);
       }
-      await _playAtIndex(nextIdx);
+      await _playAtIndex(nextIdx, isAutoSkip: isAutoSkip);
       return;
     }
-    await _playAtIndex((_index + 1) % _songs.length);
+    await _playAtIndex((_index + 1) % _songs.length, isAutoSkip: isAutoSkip);
   }
 
   @override
